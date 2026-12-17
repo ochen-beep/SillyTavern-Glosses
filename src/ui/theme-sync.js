@@ -10,11 +10,13 @@
  * covers modern browsers (~85%, Chrome 131+/FF 133+/Safari 18+) and leaves
  * older browsers and Samsung Internet with the broken translucent fallback.
  *
- * This module is the primary, cross-browser layer: it reads the computed
- * --SmartThemeBlurTintColor, forces its alpha to 1 (preserving hue/lightness,
- * so dark themes stay dark and light themes stay light), and writes the solid
- * color back to --gls-bg on documentElement. The inline value wins over both
- * the :root translucent default and the @supports CSS derivation.
+ * This module is the primary, cross-browser layer: it reads
+ * --SmartThemeBlurTintColor — from the inline declaration ST writes on
+ * documentElement (computed style only as fallback), forces its alpha to 1
+ * (preserving hue/lightness, so dark themes stay dark and light themes stay
+ * light), and writes the solid color back to --gls-bg on documentElement.
+ * The inline value wins over both the :root translucent default and the
+ * @supports CSS derivation.
  *
  * ST emits no theme-change event (event_types has no THEME_*), and applies
  * themes by writing inline styles to documentElement via applyThemeColor(). We
@@ -124,19 +126,38 @@ export function forceOpaqueBg(input, fallback = FALLBACK_BG) {
 /**
  * Read ST's theme tint, force it opaque, and write it to --gls-bg on
  * documentElement. Safe to call repeatedly.
+ *
+ * Runs in a rAF handler for EVERY mutation of documentElement's style
+ * attribute (ST rewrites theme vars there repeatedly at startup and churns
+ * unrelated ones like --sheldWidth), so: no getComputedStyle on the common
+ * path — on a 48k-node DOM it forces a synchronous 150-300ms full-document
+ * recalc; and writes are gated on the current inline value — a changed root
+ * custom property costs another such recalc, an unchanged write dirties the
+ * attribute for nothing. The tint comes from the INLINE declaration (pure
+ * CSSOM; ST writes it there via applyThemeColor), computed style only as the
+ * no-inline / var()-indirect fallback.
  */
-function applyOpaqueBackground() {
+export function applyOpaqueBackground() {
     try {
         const root = document.documentElement;
-        const raw = getComputedStyle(root).getPropertyValue('--SmartThemeBlurTintColor');
-        const opaque = forceOpaqueBg(raw);
-        root.style.setProperty('--gls-bg', opaque);
+        const inlineTint = root.style.getPropertyValue('--SmartThemeBlurTintColor').trim();
+        const opaque = inlineTint && !inlineTint.includes('var(')
+            ? forceOpaqueBg(inlineTint)
+            : forceOpaqueBg(getComputedStyle(root).getPropertyValue('--SmartThemeBlurTintColor').trim());
         // Floating-card surface: same hue, one lightness step away from the
         // chat background (see deriveSurfaceColor). Falls back to the CSS
         // --gls-bg value when the tint is unparseable.
         const surface = deriveSurfaceColor(opaque);
-        if (surface) root.style.setProperty('--gls-surface', surface);
-        else root.style.removeProperty('--gls-surface');
+        if (root.style.getPropertyValue('--gls-bg') !== opaque) {
+            root.style.setProperty('--gls-bg', opaque);
+        }
+        if (surface) {
+            if (root.style.getPropertyValue('--gls-surface') !== surface) {
+                root.style.setProperty('--gls-surface', surface);
+            }
+        } else {
+            root.style.removeProperty('--gls-surface');
+        }
     } catch (e) {
         warn('theme-sync: could not apply opaque background:', e);
     }
