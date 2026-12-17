@@ -261,7 +261,22 @@
     flex: 0 0 auto;
     overflow-x: auto;
     border-bottom: 1px solid var(--gls-border);
+    /* Firefox gets thin here; Chromium ignores scrollbar-width and falls back
+       to ST's global 0.7rem scrollbar (arrow buttons included) — a permanent
+       fat strip under the tabs. Give the WebKit scrollbar the same slim,
+       trackless treatment as .gls-panel-body below. */
     scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--gls-text) 25%, transparent) transparent;
+}
+.gls-panel-tabs::-webkit-scrollbar { height: 5px; }
+.gls-panel-tabs::-webkit-scrollbar-track { background: transparent; }
+.gls-panel-tabs::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--gls-text) 25%, transparent);
+    background-clip: padding-box;
+    border-radius: 10px;
+}
+.gls-panel-tabs::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--gls-text) 45%, transparent);
 }
 .gls-panel-tabs button {
     position: relative;
